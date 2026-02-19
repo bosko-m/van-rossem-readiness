@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getProtocolDistribution, resolveKoios } from "@/app/lib/koios";
 
 export const revalidate = 60;
 
@@ -7,20 +8,27 @@ function esc(s: string) {
 }
 
 export async function GET(req: Request) {
-  const base = new URL(req.url).origin;
-  const jsonRes = await fetch(`${base}/api/protocol.json`, { next: { revalidate: 60 } });
+  let data: any;
+try {
+  const { searchParams } = new URL(req.url);
+  const network = searchParams.get("network") ?? "mainnet";
 
-  if (!jsonRes.ok) {
-    return new NextResponse(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="120">
-        <text x="20" y="60" font-family="ui-sans-serif" font-size="16">Failed to load protocol data</text>
-      </svg>`,
-      { headers: { "Content-Type": "image/svg+xml" }, status: 502 }
-    );
-  }
+  const koiosBase = resolveKoios(network);
+  data = await getProtocolDistribution(koiosBase);
 
-  const data = await jsonRes.json();
-  const title = `Epoch ${data.epoch} • Protocol distribution (by blocks)`;
+  // Optional: show the network in the title
+  data.network = network;
+} catch {
+  return new NextResponse(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="120">
+      <text x="20" y="60" font-family="ui-sans-serif" font-size="16">Failed to load protocol data</text>
+    </svg>`,
+    { headers: { "Content-Type": "image/svg+xml" }, status: 502 }
+  );
+}
+
+
+  const title = `${(data.network ?? "mainnet").toUpperCase()} • Protocol Major Version (last ${data.sampleSize} blocks)`;
   const items: Array<{ protocol: string; pct: number }> = data.distribution ?? [];
 
   const width = 760;
